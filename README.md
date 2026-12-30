@@ -101,6 +101,45 @@ Some easy first tweaks:
 - **Brightness and light rays:** `EXPO` and `RAYS` in `main.js`
 - **Swimming speed:** search for `26 : 7` in `main.js` (fast speed : normal speed)
 
+## Meta Quest 3 VR Edition (Spatial Atmos + In-App Updater)
+
+This fork adds a native standalone **Meta Quest 3 / 3S / 2 / Pro** Android VR application under [`android/`](android/) powered by **Khronos OpenXR + Vulkan 1.1**, **real Public Domain ocean recordings** in **7.1.4 Spatial Atmos** format, and a built-in **Check for Updates** system backed by GitHub Releases.
+
+### Features
+- **Full 6DoF Stereoscopic VR**: Native Vulkan 1.1 port of the entire procedural Abyssal Garden world (GPU density compute shader, surface nets seabed, swaying kelp forests, caustics, Snell's window surface, half-res god rays, bloom, ACES tonemapping, manta rays, fish schools, whale fluke, sunken shipwreck, sponge/coral gardens, and purple grotto) using OpenXR asymmetric per-eye frustums.
+- **Floating 3D VR Menu (`XrCompositionLayerQuad`)**: Aim with the right Touch Plus controller and pull the trigger to dive, jump viewpoints (`1–6`), toggle the 60 s Guided Tour, switch Spatial Atmos audio modes, adjust volume/quality/turn mode, and check for app updates.
+- **Real Ocean Audio in Spatial Atmos Format** (see [`AUDIO_CREDITS.md`](AUDIO_CREDITS.md)):
+  - **Atmos 7.1.4 VR (Default)**: Real-time C++20 Oboe/AAudio engine rendering a 12-channel 7.1.4 bed (`FL, FR, FC, LFE, BL, BR, SL, SR, TFL, TFR, TBL, TBR` with depth-reactive ocean surface waves in the 4 overhead height channels) plus dynamic 6DoF 3D audio objects (bubble vents, swimming manta rays, shipwreck creaks, reef hydrophone, distant NOAA/NPS humpback/blue/52 Hz whale songs, swim rush, and Purple Grotto reverb) through head-tracked ITD/ILD/elevation HRTF binaural processing.
+  - **Horizon Spatializer 7.1.4**: Outputs real 12-channel `CHANNEL_OUT_7POINT1POINT4` PCM through Android 12+ / Horizon OS `Spatializer`.
+  - **Dolby DD+ (E-AC-3) + 3D Objects**: Plays the bundled 6-channel 5.1 **Dolby Digital Plus (`eac3`, 640 kbps, 48 kHz)** ocean bed (`abyssal_ocean_ddp.mp4`) via Media3 `ExoPlayer` (probing Quest 3 `audio/eac3-joc` / `audio/eac3` hardware decoders) layered with real-time 3D scene objects.
+  - **ADM BWF 7.1.4 Master Export**: Run `/usr/bin/python3 tools/build_atmos_assets.py --export-adm master_714.wav` to export an ITU-R BS.2076 12-channel ADM BWF master file with `chna` and `axml` metadata.
+- **Check for Updates**: Built-in `UpdateManager` checks `https://api.github.com/repos/Waderaid/abyssal-garden/releases/latest`, compares semantic versions, displays release notes, downloads the APK with live progress + SHA-256 verification (`SHA256SUMS.txt`), and launches Android's installer via `FileProvider`. Pushing a `v*` tag triggers [`.github/workflows/quest-vr-release.yml`](.github/workflows/quest-vr-release.yml) to build and publish a release automatically.
+
+### Touch Plus Controls
+| Control | Action |
+|---|---|
+| Left Thumbstick | Swim forward/back and strafe (head-relative) |
+| Right Thumbstick Left/Right | Snap turn 30° (or Smooth turn in menu) |
+| Right Thumbstick Up/Down | Ascend / Descend |
+| Left / Right Trigger | Fast swim boost (or click menu buttons when menu is open) |
+| `A` button | Jump to next viewpoint (`1–6`) |
+| `B` button | Toggle 60 s Guided Tour |
+| `X` or Left `Menu` button | Toggle floating 3D VR Menu |
+
+### Build & Sideload to Quest 3
+1. Install Android SDK 35, NDK `28.2.13676358`, CMake `3.22.1`, JDK 21, and Gradle 8.8+.
+2. Build APKs (shaders compile automatically via `glslc`):
+   ```bash
+   cd android
+   gradle :app:assembleDebug
+   ```
+3. Enable Developer Mode on your Quest 3, connect via USB, and sideload:
+   ```bash
+   adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+   ```
+4. Launch **Abyssal Garden VR** from **Library → Unknown Sources**.
+
 ## License
 
 [MIT](LICENSE): free to use, change and share, including in your own projects.
+
