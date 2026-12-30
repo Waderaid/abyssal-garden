@@ -1,2 +1,10 @@
 node_modules/
 dev.html
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/.cxx/
+android/app/src/main/assets/shaders/
+*.jks
+*.keystore

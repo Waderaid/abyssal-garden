@@ -1,0 +1,79 @@
+name: Quest 3 VR Build & Release
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, quest3-vr-app ]
+    tags: [ 'v*' ]
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'tools/**'
+      - 'tests/**'
+      - '.github/workflows/quest-vr-release.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-quest3-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.8'
+
+      - name: Set up Android SDK & NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-35 build-tools;35.0.0 ndk;28.2.13676358 cmake;3.22.1'
+
+      - name: Run C++20 host unit tests
+        run: |
+          g++ -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter \
+            tests/host_tests.cpp \
+            android/app/src/main/cpp/abyssal_world.cpp \
+            android/app/src/main/cpp/atmos_audio_engine.cpp \
+            -o /tmp/abyssal_host_tests
+          /tmp/abyssal_host_tests
+
+      - name: Build APKs & run Kotlin unit tests
+        working-directory: android
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+            BASE="${VER%%[-+]*}"
+            IFS='.' read -r MAJ MIN PAT <<< "${BASE}"
+            MAJ="${MAJ:-1}"; MIN="${MIN:-0}"; PAT="${PAT:-0}"
+            export APP_VERSION_NAME="${VER}"
+            export APP_VERSION_CODE="$(( MAJ * 10000 + MIN * 100 + PAT ))"
+            echo "Stamping release version: ${APP_VERSION_NAME} (code ${APP_VERSION_CODE})"
+          fi
+          gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
+          mkdir -p ../dist
+          cp app/build/outputs/apk/release/app-release.apk ../dist/abyssal-garden-quest3-release.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ../dist/abyssal-garden-quest3-debug.apk
+          (cd ../dist && sha256sum *.apk > SHA256SUMS.txt)
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: abyssal-garden-quest3-apks
+          path: dist/*
+
+      - name: Publish GitHub Release on tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
