@@ -203,6 +203,39 @@ class UpdateManager(
         }
     }
 
+    private fun openFollowingRedirects(
+        urlStr: String,
+        connectTimeoutMs: Int,
+        readTimeoutMs: Int,
+        accept: String? = null,
+    ): HttpURLConnection {
+        var current = URL(urlStr)
+        repeat(6) {
+            val conn = (current.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                instanceFollowRedirects = false
+                connectTimeout = connectTimeoutMs
+                readTimeout = readTimeoutMs
+                setRequestProperty("User-Agent", "AbyssalGardenQuestVR/$currentVersion")
+                if (accept != null) setRequestProperty("Accept", accept)
+            }
+            val code = conn.responseCode
+            if (code == HttpURLConnection.HTTP_MOVED_PERM ||
+                code == HttpURLConnection.HTTP_MOVED_TEMP ||
+                code == HttpURLConnection.HTTP_SEE_OTHER ||
+                code == 307 || code == 308
+            ) {
+                val loc = conn.getHeaderField("Location")
+                conn.disconnect()
+                if (loc.isNullOrBlank()) throw IllegalStateException("Redirect (HTTP $code) missing Location header")
+                current = URL(current, loc)
+            } else {
+                return conn
+            }
+        }
+        throw IllegalStateException("Too many HTTP redirects while downloading update")
+    }
+
     fun downloadAndInstall() {
         val rel = state.latestRelease ?: return
         val apkUrl = rel.apkUrl ?: run {
@@ -220,22 +253,24 @@ class UpdateManager(
                 // Optional SHA256SUMS.txt fetch
                 val expectedSha = rel.sha256Url?.let { shaUrl ->
                     runCatching {
-                        val sc = (URL(shaUrl).openConnection() as HttpURLConnection).apply {
-                            connectTimeout = 8_000; readTimeout = 8_000
-                            setRequestProperty("User-Agent", "AbyssalGardenQuestVR/$currentVersion")
+                        val sc = openFollowingRedirects(shaUrl, connectTimeoutMs = 8_000, readTimeoutMs = 8_000)
+                        try {
+                            if (sc.responseCode in 200..299) {
+                                val txt = sc.inputStream.bufferedReader().use { it.readText() }
+                                UpdateParser.findExpectedSha256(txt, apkName)
+                            } else null
+                        } finally {
+                            sc.disconnect()
                         }
-                        if (sc.responseCode in 200..299) {
-                            val txt = sc.inputStream.bufferedReader().use { it.readText() }
-                            UpdateParser.findExpectedSha256(txt, apkName)
-                        } else null
                     }.getOrNull()
                 }
 
-                val conn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
-                    instanceFollowRedirects = true
-                    connectTimeout = 15_000
-                    readTimeout = 30_000
-                    setRequestProperty("User-Agent", "AbyssalGardenQuestVR/$currentVersion")
+                val conn = openFollowingRedirects(apkUrl, connectTimeoutMs = 15_000, readTimeoutMs = 30_000)
+                val code = conn.responseCode
+                if (code !in 200..299) {
+                    conn.disconnect()
+                    update(state.copy(status = UpdateState.Status.ERROR, message = "Download failed (HTTP $code)"))
+                    return@thread
                 }
                 val total = conn.contentLengthLong.takeIf { it > 0 } ?: rel.apkSizeBytes
                 val digest = MessageDigest.getInstance("SHA-256")
